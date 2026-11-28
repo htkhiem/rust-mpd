@@ -187,3 +187,25 @@ impl<S: Read + Write> Idle for Client<S> {
         Ok(IdleGuard(self))
     }
 }
+
+impl<S: Read + Write> Client<S> {
+    /// Interrupt "idle" mode and return the list of queued events (empty if none).
+    /// This can only be used on a Client that was given a Stream with a timeout.
+    /// Otherwise the client will just block indefinitely on a quiet server or
+    /// zombie connection.
+    ///
+    /// This is the only command that may be issued while the connection is in idle
+    /// mode; issuing any other command is a violation of the idle spec & closes the
+    /// connection. It is therefore the mandatory first step before re-using an
+    /// idle connection, e.g. after a timed-out read (see [`Idle::wait`]): the
+    /// timeout is a client-side read timeout, so the server still considers the
+    /// client to be in idle mode.
+    ///
+    /// Note that calling this on a client that is NOT in idle mode will return
+    /// NOTHING from the server. The above liveness probe.
+    pub fn noidle(&mut self) -> Result<Vec<Subsystem>, Error> {
+        self.run_command("noidle", ())?;
+        self.read_list("changed")
+            .and_then(|v| v.into_iter().map(|b| b.parse().map_err(From::from)).collect())
+    }
+}
